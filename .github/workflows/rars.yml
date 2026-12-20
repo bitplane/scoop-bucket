@@ -1,0 +1,80 @@
+name: Test and update rars
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '37 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    outputs:
+      manifest: ${{ steps.update.outputs.manifest }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check for a new stable release
+        id: update
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $release = gh api repos/bitplane/rars/releases/latest | ConvertFrom-Json
+          if ($release.tag_name -notmatch '^v(\d+\.\d+\.\d+)$') { throw 'Unexpected release tag' }
+          $version = $Matches[1]
+          $app = Get-Content bucket/rars.json -Raw | ConvertFrom-Json
+          if ([version]$version -le [version]$app.version) { exit 0 }
+          $dir = "rars-$version-windows-x86_64-msvc"
+          $url = "https://github.com/bitplane/rars/releases/download/v$version/$dir.zip"
+          $asset = $release.assets | Where-Object browser_download_url -eq $url
+          if ($asset.digest -notmatch '^sha256:([0-9a-f]{64})$') { throw 'Missing ZIP or SHA-256' }
+          $app.version = $version
+          $app.architecture.'64bit'.url = $url
+          $app.architecture.'64bit'.hash = $Matches[1]
+          $app.architecture.'64bit'.extract_dir = $dir
+          $app.bin = @('rars.exe', 'unrars.exe')
+          $json = $app | ConvertTo-Json -Depth 10 -Compress
+          Set-Content bucket/rars.json $json
+          "manifest=$json" >> $env:GITHUB_OUTPUT
+      - name: Install with Scoop and round-trip an archive
+        if: github.event_name != 'schedule' || steps.update.outputs.manifest
+        run: |
+          Invoke-WebRequest https://raw.githubusercontent.com/ScoopInstaller/Install/e983215f03f87e63e341337fe106fb5fc9c35bd1/install.ps1 -OutFile "$env:RUNNER_TEMP/install.ps1"
+          & "$env:RUNNER_TEMP/install.ps1" -RunAsAdmin
+          $env:PATH = "$HOME\scoop\shims;$env:PATH"
+          scoop install .\bucket\rars.json
+          if ($LASTEXITCODE) { throw 'Scoop install failed' }
+          rars a sample.rar README.md
+          if ($LASTEXITCODE) { throw 'Archive creation failed' }
+          $app = Get-Content bucket/rars.json -Raw | ConvertFrom-Json
+          if ($app.bin -contains 'unrars.exe') {
+            if (!(Test-Path "$HOME\scoop\apps\rars\current\COPYING")) { throw 'Missing COPYING' }
+            unrars t sample.rar
+            if ($LASTEXITCODE) { throw 'Archive verification failed' }
+          }
+          rars x sample.rar out/
+          if ($LASTEXITCODE -or (Get-FileHash README.md).Hash -ne (Get-FileHash out/README.md).Hash) {
+            throw 'Archive round trip failed'
+          }
+
+  publish:
+    needs: test
+    if: needs.test.outputs.manifest && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - env:
+          MANIFEST: ${{ needs.test.outputs.manifest }}
+        run: |
+          jq --indent 4 . <<< "$MANIFEST" > bucket/rars.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "rars: Update to $(jq -r .version bucket/rars.json)" bucket/rars.json
+          git push
