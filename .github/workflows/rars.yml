@@ -2,8 +2,6 @@ name: Test and update rars
 on:
   push:
   pull_request:
-  schedule:
-    - cron: '37 5 * * *'
   workflow_dispatch:
 
 permissions:
@@ -20,7 +18,7 @@ jobs:
           persist-credentials: false
       - name: Check for a new stable release
         id: update
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -42,7 +40,6 @@ jobs:
           Set-Content bucket/rars.json $json
           "manifest=$json" >> $env:GITHUB_OUTPUT
       - name: Install with Scoop and round-trip an archive
-        if: github.event_name != 'schedule' || steps.update.outputs.manifest
         run: |
           Invoke-WebRequest https://raw.githubusercontent.com/ScoopInstaller/Install/e983215f03f87e63e341337fe106fb5fc9c35bd1/install.ps1 -OutFile "$env:RUNNER_TEMP/install.ps1"
           & "$env:RUNNER_TEMP/install.ps1" -RunAsAdmin
@@ -70,7 +67,7 @@ jobs:
 
   publish:
     needs: test
-    if: needs.test.outputs.manifest && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    if: needs.test.outputs.manifest && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: write
