@@ -47,7 +47,13 @@ jobs:
           Invoke-WebRequest https://raw.githubusercontent.com/ScoopInstaller/Install/e983215f03f87e63e341337fe106fb5fc9c35bd1/install.ps1 -OutFile "$env:RUNNER_TEMP/install.ps1"
           & "$env:RUNNER_TEMP/install.ps1" -RunAsAdmin
           $env:PATH = "$HOME\scoop\shims;$env:PATH"
-          scoop install .\bucket\rars.json
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -eq 'refs/heads/main') {
+            scoop bucket add bitplane https://github.com/bitplane/scoop-bucket
+            if ($LASTEXITCODE) { throw 'Adding bucket failed' }
+            scoop install bitplane/rars
+          } else {
+            scoop install .\bucket\rars.json
+          }
           if ($LASTEXITCODE) { throw 'Scoop install failed' }
           rars a sample.rar README.md
           if ($LASTEXITCODE) { throw 'Archive creation failed' }
