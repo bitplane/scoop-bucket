@@ -1,13 +1,13 @@
 {
-    "version": "0.13.5",
+    "version": "0.13.6",
     "description": "Create, extract, test and repair RAR archives.",
     "homepage": "https://github.com/bitplane/rars",
     "license": "Apache-2.0",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/bitplane/rars/releases/download/v0.13.5/rars-0.13.5-windows-x86_64-msvc.zip",
-            "hash": "32ea01f30a9542ec41c67cad6fc3f12bcf3eecc5e5ce14f7f6cfc792d047f6e0",
-            "extract_dir": "rars-0.13.5-windows-x86_64-msvc"
+            "url": "https://github.com/bitplane/rars/releases/download/v0.13.6/rars-0.13.6-windows-x86_64-msvc.zip",
+            "hash": "3e9cb463d11bc27faaf8ec69b5d408fdb16b1e15c0856413560682bf6c80f189",
+            "extract_dir": "rars-0.13.6-windows-x86_64-msvc"
         }
     },
     "bin": [
